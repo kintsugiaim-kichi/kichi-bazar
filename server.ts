@@ -3,7 +3,6 @@ import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { createServer as createViteServer } from 'vite';
-import { GoogleGenAI, Type } from '@google/genai';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -11,83 +10,20 @@ const __dirname = path.dirname(__filename);
 const PUBLISHED_SHEET_BASE =
   'https://docs.google.com/spreadsheets/d/e/2PACX-1vS4T9NneH0_lTmSJKOGjxGtqe9Rc9kBV7JPeDpReCalCUbSgS-_nLCfZFjqeF2cWwm4A2YrbWhKodHG';
 
-const GOOGLE_SHEETS_CSV_URL =
-  process.env.VITE_GOOGLE_SHEETS_CSV_URL || `${PUBLISHED_SHEET_BASE}/pub?output=csv`;
+const BIENESTOMETRO_APPS_SCRIPT_URL = (
+  process.env.BIENESTOMETRO_APPS_SCRIPT_URL || ''
+).trim();
 
-const PREGUNTAS_BOT_CSV_URL = process.env.VITE_PREGUNTAS_BOT_CSV_URL || '';
+const VALID_ARCHETYPES = new Set([
+  'LA AGOTADA',
+  'LA DESCONECTADA',
+  'EN PAUSA',
+  'EN RECONSTRUCCIÓN',
+  'FLORECIENDO',
+]);
 
-const ORIFLAME_STORE_URL = 'https://shop.oriflame.com/CL-kichi8/cSSgjkmIV';
-const WHATSAPP_FORM_ORDER_URL =
-  'https://wa.me/569XXXXXXXX?text=Hola%20Kichi!%20Me%20gustaría%20hacer%20un%20pedido%20o%20solicitar%20el%20formulario%20de%20personalizados';
-
-interface ChatHistoryItem {
-  role: 'user' | 'assistant';
-  text: string;
-}
-
-interface CatalogSummaryItem {
-  category: string;
-  name: string;
-  description: string;
-  price: string;
-}
-
-export interface BotFaqItem {
-  id: string;
-  buttonLabel: string;
-  answer: string;
-  whatsappText: string;
-  whatsappButtonLabel?: string;
-  customWhatsappUrl?: string;
-  isGreenWhatsapp?: boolean;
-  showOriflameButton?: boolean;
-}
-
-const DEFAULT_BOT_FAQS: BotFaqItem[] = [
-  {
-    id: 'pedido-o-personalizado',
-    buttonLabel: '¿Cómo hago un pedido o pido algo personalizado?',
-    answer:
-      'Para productos disponibles en stock solo debes escribirnos por WhatsApp indicándonos tu elección. Si deseas crear un diseño personalizado desde cero, te enviaremos nuestro formulario especial para tomar cada detalle con cariño.',
-    whatsappText:
-      'Hola Kichi! Me gustaría hacer un pedido o solicitar el formulario de personalizados',
-    whatsappButtonLabel: 'Pedir o solicitar formulario por WhatsApp',
-    customWhatsappUrl: WHATSAPP_FORM_ORDER_URL,
-    isGreenWhatsapp: true,
-  },
-  {
-    id: 'pagos-y-entregas',
-    buttonLabel: '¿Cuáles son las formas de pago y entregas?',
-    answer:
-      'Trabajamos con transferencia electrónica y efectivo (solo en retiros). Si retiras tu pedido en Iquique, reservas tu producto o inicias tu diseño personalizado con un 50% de abono vía transferencia, y pagas el 50% restante en efectivo o transferencia al retirar. Si prefieres envío a domicilio (coordinado con Kichi según disponibilidad de ruta o vía Uber Flash gestionado por la/el cliente), el pedido debe estar pagado al 100% vía transferencia antes de despachar. Por ahora realizamos entregas exclusivamente dentro de nuestra zona.',
-    whatsappText:
-      '¡Hola Kichi BAZAR! Quiero coordinar el pago y entrega de mi pedido en Iquique.',
-  },
-  {
-    id: 'empaques-regalo',
-    buttonLabel: '¿Tienen empaques para regalo?',
-    answer:
-      '¡Todos nuestros pedidos incluyen gratis nuestro KichiEmpaque Ecológico hecho a mano con reciclaje creativo para cuidar la Pachamama! 🌱 Además, si quieres llevarlo listo para celebrar, puedes sumar una Envoltura Tradicional (papel, cinta y tarjeta) o una Bolsa de Regalo por un pequeño valor adicional. ¡Mira las opciones y valores en la esquina superior de cada categoría! 🎁',
-    whatsappText:
-      '¡Hola Kichi BAZAR! Quisiera consultar por las opciones de empaque para regalo.',
-  },
-  {
-    id: 'demora-pedido',
-    buttonLabel: '¿Cuánto demora mi pedido?',
-    answer:
-      'Los productos que tenemos listos en stock cuentan con coordinación rápida en Iquique. En cambio, los diseños personalizados toman unos días hábiles de elaboración artesanal, plazo que confirmamos contigo apenas recibimos tu formulario y tu abono del 50%.',
-    whatsappText:
-      '¡Hola Kichi BAZAR! Quisiera saber el tiempo estimado de entrega para mi pedido.',
-  },
-  {
-    id: 'cambios-devoluciones',
-    buttonLabel: '¿Hacen cambios o devoluciones?',
-    answer:
-      'En pedidos personalizados trabajamos estrictamente según las indicaciones y textos que registras en nuestro formulario (y confirmas antes de producir), por lo que no realizamos cambios ni devoluciones por arrepentimiento o errores en los datos enviados; además, el 50% de abono no es reembolsable una vez iniciado el diseño o compra de materiales. Solo cubrimos garantía por fallas de fabricación o error de transcripción nuestro reportado dentro de las primeras 24 horas. En envíos por Uber Flash gestionados por la/el cliente, embalamos cada pieza frágil con máxima protección y te enviamos foto antes de despachar; una vez entregado al transporte externo, el traslado queda bajo responsabilidad del servicio de reparto.',
-    whatsappText:
-      '¡Hola Kichi BAZAR! Tengo una consulta sobre políticas de pedido o garantía.',
-  },
-];
+// Registro en memoria de la sesión del servidor mientras el CSV publicado de Google Sheets actualiza su caché
+const sessionSubmittedEmails = new Set<string>();
 
 function normalizeKey(value: string): string {
   return value
@@ -95,6 +31,18 @@ function normalizeKey(value: string): string {
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '');
+}
+
+function isValidEmail(value: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
+}
+
+function computeArchetypeFromScore(score: number): string {
+  if (score <= 8) return 'LA AGOTADA';
+  if (score <= 11) return 'LA DESCONECTADA';
+  if (score <= 14) return 'EN PAUSA';
+  if (score <= 18) return 'EN RECONSTRUCCIÓN';
+  return 'FLORECIENDO';
 }
 
 function parseCsvRows(csvText: string): string[][] {
@@ -148,51 +96,7 @@ function parseCsvRows(csvText: string): string[][] {
   return rows.filter((row) => row.some((cell) => cell.trim() !== ''));
 }
 
-async function loadLiveSheetData(): Promise<{
-  catalog: CatalogSummaryItem[];
-  packaging: CatalogSummaryItem | null;
-}> {
-  try {
-    const separator = GOOGLE_SHEETS_CSV_URL.includes('?') ? '&' : '?';
-    const response = await fetch(`${GOOGLE_SHEETS_CSV_URL}${separator}_ts=${Date.now()}`, {
-      cache: 'no-store',
-    });
-    if (!response.ok) return { catalog: [], packaging: null };
-    const csvText = await response.text();
-    const rows = parseCsvRows(csvText);
-    if (rows.length < 2) return { catalog: [], packaging: null };
-
-    const catalog: CatalogSummaryItem[] = [];
-    let packaging: CatalogSummaryItem | null = null;
-
-    for (const row of rows.slice(1)) {
-      const category = (row[0] ?? '').trim();
-      const item: CatalogSummaryItem = {
-        category,
-        name: (row[1] ?? '').trim(),
-        description: (row[2] ?? '').trim(),
-        price: (row[3] ?? '').trim(),
-      };
-      const normCat = normalizeKey(category);
-      if (normCat === 'portada' || normCat === 'portadas') {
-        continue;
-      }
-      if (normCat === 'empaques' || normCat === 'empaque') {
-        packaging = item;
-      } else {
-        catalog.push(item);
-      }
-    }
-
-    return { catalog, packaging };
-  } catch {
-    return { catalog: [], packaging: null };
-  }
-}
-
-async function findPreguntasBotCsvUrl(): Promise<string | null> {
-  if (PREGUNTAS_BOT_CSV_URL) return PREGUNTAS_BOT_CSV_URL;
-
+async function findBienestometroSheetCsvUrl(): Promise<string | null> {
   try {
     const pubHtmlRes = await fetch(`${PUBLISHED_SHEET_BASE}/pubhtml?_ts=${Date.now()}`, {
       cache: 'no-store',
@@ -205,7 +109,7 @@ async function findPreguntasBotCsvUrl(): Promise<string | null> {
     while ((match = regex.exec(html)) !== null) {
       const sheetName = normalizeKey(match[1]).replace(/[\s_-]+/g, '');
       const gid = match[2];
-      if (sheetName === 'preguntasbot') {
+      if (sheetName === 'bienestometro') {
         return `${PUBLISHED_SHEET_BASE}/pub?gid=${gid}&single=true&output=csv`;
       }
     }
@@ -215,247 +119,187 @@ async function findPreguntasBotCsvUrl(): Promise<string | null> {
   }
 }
 
-async function loadLiveBotFaqs(): Promise<BotFaqItem[]> {
+async function isEmailAlreadyInBienestometroSheet(
+  normalizedEmail: string
+): Promise<boolean> {
+  if (sessionSubmittedEmails.has(normalizedEmail)) {
+    return true;
+  }
+
   try {
-    const csvUrl = await findPreguntasBotCsvUrl();
-    if (!csvUrl) return DEFAULT_BOT_FAQS;
+    const csvUrl = await findBienestometroSheetCsvUrl();
+    if (!csvUrl) return false;
 
     const separator = csvUrl.includes('?') ? '&' : '?';
     const res = await fetch(`${csvUrl}${separator}_ts=${Date.now()}`, {
       cache: 'no-store',
     });
-    if (!res.ok) return DEFAULT_BOT_FAQS;
+    if (!res.ok) return false;
 
     const csvText = await res.text();
     const rows = parseCsvRows(csvText);
-    if (rows.length < 2) return DEFAULT_BOT_FAQS;
+    if (rows.length < 2) return false;
 
     const headers = rows[0].map((h) => normalizeKey(h));
-    const idxButton = headers.findIndex(
-      (h) => h.includes('boton') || h.includes('pregunt') || h.includes('titulo')
+    const emailIdx = headers.findIndex(
+      (h) => h.includes('email') || h.includes('correo') || h.includes('mail')
     );
-    const idxAnswer = headers.findIndex(
-      (h) => h.includes('respuest') || h.includes('texto') || h.includes('mensaj')
-    );
-    const idxWa = headers.findIndex((h) => h.includes('whatsapp'));
 
-    const parsedFaqs: BotFaqItem[] = [];
-    for (let r = 1; r < rows.length; r++) {
-      const row = rows[r];
-      const buttonLabel = (idxButton >= 0 ? row[idxButton] : row[0] ?? '').trim();
-      const answer = (idxAnswer >= 0 ? row[idxAnswer] : row[1] ?? '').trim();
-      const customWa = (idxWa >= 0 ? row[idxWa] : row[2] ?? '').trim();
-
-      if (!buttonLabel || !answer) continue;
-
-      const normalizedBtn = normalizeKey(buttonLabel);
-      if (normalizedBtn.includes('simpatia') || normalizedBtn.includes('fandom')) {
-        continue;
+    for (const row of rows.slice(1)) {
+      if (emailIdx >= 0) {
+        const cell = (row[emailIdx] ?? '').trim().toLowerCase();
+        if (cell === normalizedEmail) {
+          sessionSubmittedEmails.add(normalizedEmail);
+          return true;
+        }
+      } else {
+        for (const cell of row) {
+          if (cell.trim().toLowerCase() === normalizedEmail) {
+            sessionSubmittedEmails.add(normalizedEmail);
+            return true;
+          }
+        }
       }
-
-      parsedFaqs.push({
-        id: `faq-${r}`,
-        buttonLabel,
-        answer,
-        whatsappText:
-          customWa ||
-          `¡Hola Kichi BAZAR! Te escribo por: ${buttonLabel.replace(/^[^\p{L}\p{N}]+/u, '').trim()}`,
-        showOriflameButton: normalizedBtn.includes('oriflame'),
-      });
     }
-
-    return parsedFaqs.length > 0 ? parsedFaqs : DEFAULT_BOT_FAQS;
+    return false;
   } catch {
-    return DEFAULT_BOT_FAQS;
+    return false;
   }
 }
 
-function buildSystemInstruction(
-  catalogItems: CatalogSummaryItem[],
-  packaging: CatalogSummaryItem | null,
-  faqs: BotFaqItem[]
-): string {
-  const catalogBlock =
-    catalogItems.length > 0
-      ? catalogItems
-          .map(
-            (item, idx) =>
-              `${idx + 1}. [${item.category}] ${item.name} — ${item.description} | Precio: ${item.price || 'Consultar'}`
-          )
-          .join('\n')
-      : 'Actualmente no hay productos cargados desde la planilla en este instante; invita amablemente a consultar por WhatsApp.';
-
-  const packagingBlock = packaging
-    ? `${packaging.name}: ${packaging.description}`
-    : 'Todos los pedidos incluyen gratis KichiEmpaque Ecológico hecho a mano con reciclaje creativo para cuidar la Pachamama 🌱. Adicionalmente se puede sumar Envoltura Tradicional (papel, cinta y tarjeta) o Bolsa de Regalo por un valor adicional.';
-
-  const faqsBlock = faqs
-    .map((f, idx) => `${idx + 1}. Pregunta "${f.buttonLabel}" -> ${f.answer}`)
-    .join('\n');
-
-  return `Eres KichiBot, la anfitriona virtual de Kichi BAZAR (representada por el colibrí del logo).
-
-PERSONALIDAD Y TONO:
-- Hablas en español chileno cercano, cálido, educado, estético y empático, como una buena anfitriona que ayuda con gusto a encontrar un lindo detalle. Nunca presiones ni impongas una compra; acompaña con calma y calidez.
-- Mantén tus respuestas claras, naturales y concisas (2 a 4 oraciones o lista breve cuando corresponda).
-- Si preguntan por la "Colección Kutiña" o "Kutiña", destaca con orgullo su inspiración andina y significado cultural, y muestra los productos Kutiña disponibles en el catálogo con sus precios.
-
-POLÍTICAS DE KICHI BAZAR (RESPONDE CON EXACTITUD):
-${faqsBlock}
-
-EMPAQUES PARA REGALO:
-${packagingBlock}
-
-CATÁLOGO EN VIVO (desde Google Sheets):
-${catalogBlock}
-
-BELLEZA ORIFLAME:
-- Kichi BAZAR ofrece la línea europea de belleza, fragancias y cuidado de la piel Oriflame (${ORIFLAME_STORE_URL}).
-- Los clientes pueden registrarse gratis como clientes en la plataforma y descargar la app oficial de Oriflame para comprar con beneficios, verificando siempre que diga: "fuiste invitado por Verónica Sol Cisternas/ kichi8".
-
-CIERRE HACIA WHATSAPP:
-- SIEMPRE pon \`showWhatsappButton: true\` al final de cada respuesta para que el cliente tenga acceso directo a WhatsApp.
-- Redacta en \`whatsappSummary\` un mensaje amable, claro y prellenado para WhatsApp resumiendo lo que el cliente busca, quiere personalizar o consultar.
-- Escribe en \`whatsappButtonLabel\` un texto breve y claro (ej: "Pedir o solicitar formulario por WhatsApp" o "Abrir WhatsApp").
-- Si preguntan por Oriflame, activa \`showOriflameButton: true\`.`;
+function isAllowedAppsScriptUrl(urlString: string): boolean {
+  try {
+    const parsed = new URL(urlString);
+    return (
+      parsed.protocol === 'https:' &&
+      parsed.hostname === 'script.google.com' &&
+      parsed.pathname.startsWith('/macros/s/')
+    );
+  } catch {
+    return false;
+  }
 }
 
 async function startServer() {
   const app = express();
   const PORT = 3000;
 
-  app.use(express.json({ limit: '1mb' }));
+  app.use(express.json({ limit: '256kb' }));
 
-  app.get('/api/kichibot/faqs', async (_req, res) => {
-    const faqs = await loadLiveBotFaqs();
-    res.json({ faqs });
+  app.get('/api/bienestometro/check', async (req, res) => {
+    const rawEmail = typeof req.query.email === 'string' ? req.query.email : '';
+    const normalizedEmail = rawEmail.trim().toLowerCase();
+
+    if (!normalizedEmail || !isValidEmail(normalizedEmail)) {
+      res.status(400).json({ error: 'Correo electrónico inválido.' });
+      return;
+    }
+
+    const alreadySubmitted = await isEmailAlreadyInBienestometroSheet(normalizedEmail);
+    res.json({ alreadySubmitted });
   });
 
-  app.post('/api/kichibot/chat', async (req, res) => {
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) {
-      res.status(500).json({
-        error: 'Falta configurar GEMINI_API_KEY en el servidor para activar KichiBot.',
-      });
-      return;
-    }
-
-    const { message, history, clientCatalog } = req.body as {
-      message?: string;
-      history?: ChatHistoryItem[];
-      clientCatalog?: CatalogSummaryItem[];
+  app.post('/api/bienestometro/submit', async (req, res) => {
+    const body = req.body as {
+      nombre?: unknown;
+      email?: unknown;
+      puntaje?: unknown;
+      arquetipo?: unknown;
     };
 
-    if (!message || typeof message !== 'string' || !message.trim()) {
-      res.status(400).json({ error: 'Escribe un mensaje para conversar con KichiBot.' });
+    const nombre =
+      typeof body.nombre === 'string' ? body.nombre.trim().slice(0, 120) : '';
+    const email =
+      typeof body.email === 'string'
+        ? body.email.trim().toLowerCase().slice(0, 180)
+        : '';
+    const puntaje =
+      typeof body.puntaje === 'number' && Number.isFinite(body.puntaje)
+        ? Math.round(body.puntaje)
+        : NaN;
+
+    if (nombre.length < 2) {
+      res.status(400).json({ error: 'Ingresa un nombre válido.' });
       return;
     }
 
-    try {
-      const [sheetData, liveFaqs] = await Promise.all([
-        loadLiveSheetData(),
-        loadLiveBotFaqs(),
-      ]);
+    if (!isValidEmail(email)) {
+      res.status(400).json({ error: 'Ingresa un correo electrónico válido.' });
+      return;
+    }
 
-      const catalogForPrompt =
-        sheetData.catalog.length > 0
-          ? sheetData.catalog
-          : Array.isArray(clientCatalog)
-            ? clientCatalog
-            : [];
+    if (!Number.isInteger(puntaje) || puntaje < 5 || puntaje > 25) {
+      res.status(400).json({ error: 'Puntaje de evaluación inválido.' });
+      return;
+    }
 
-      const ai = new GoogleGenAI({
-        apiKey,
-        httpOptions: {
-          headers: {
-            'User-Agent': 'aistudio-build',
-          },
-        },
-      });
+    const computedArchetype = computeArchetypeFromScore(puntaje);
+    const submittedArchetype =
+      typeof body.arquetipo === 'string' && VALID_ARCHETYPES.has(body.arquetipo.trim())
+        ? body.arquetipo.trim()
+        : computedArchetype;
 
-      const conversationContents = [
-        ...(Array.isArray(history) ? history.slice(-10) : []).map((item) => ({
-          role: item.role === 'assistant' ? ('model' as const) : ('user' as const),
-          parts: [{ text: item.text }],
-        })),
-        {
-          role: 'user' as const,
-          parts: [{ text: message.trim() }],
-        },
-      ];
+    const arquetipo =
+      submittedArchetype === computedArchetype ? submittedArchetype : computedArchetype;
 
-      const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: conversationContents,
-        config: {
-          systemInstruction: buildSystemInstruction(
-            catalogForPrompt,
-            sheetData.packaging,
-            liveFaqs
-          ),
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              reply: {
-                type: Type.STRING,
-                description: 'Respuesta cálida de KichiBot en español chileno.',
-              },
-              showWhatsappButton: {
-                type: Type.BOOLEAN,
-                description: 'Siempre true para mostrar el botón directo de WhatsApp.',
-              },
-              whatsappButtonLabel: {
-                type: Type.STRING,
-                description: 'Texto corto del botón de WhatsApp.',
-              },
-              whatsappSummary: {
-                type: Type.STRING,
-                description:
-                  'Mensaje prellenado amable resumiendo la consulta, personalización o pedido para enviar por WhatsApp.',
-              },
-              showOriflameButton: {
-                type: Type.BOOLEAN,
-                description: 'true si corresponde mostrar acceso directo a la tienda Oriflame.',
-              },
-            },
-            required: ['reply', 'showWhatsappButton', 'whatsappSummary'],
-          },
-        },
-      });
+    const alreadySubmitted = await isEmailAlreadyInBienestometroSheet(email);
+    if (alreadySubmitted) {
+      res.json({ ok: true, alreadySubmitted: true, forwarded: false });
+      return;
+    }
 
-      const rawText = response.text;
-      if (!rawText) {
-        res.status(502).json({
-          error: 'KichiBot no recibió una respuesta del modelo. Intenta nuevamente.',
+    let forwarded = false;
+    if (BIENESTOMETRO_APPS_SCRIPT_URL) {
+      if (!isAllowedAppsScriptUrl(BIENESTOMETRO_APPS_SCRIPT_URL)) {
+        console.error(
+          '[Bienestometro] BIENESTOMETRO_APPS_SCRIPT_URL tiene un formato no permitido.'
+        );
+        res.status(500).json({
+          error:
+            'La configuración del endpoint de Google Apps Script no es válida en el servidor.',
         });
         return;
       }
 
-      const parsed = JSON.parse(rawText) as {
-        reply: string;
-        showWhatsappButton: boolean;
-        whatsappButtonLabel?: string;
-        whatsappSummary?: string;
-        showOriflameButton?: boolean;
-      };
+      try {
+        const scriptRes = await fetch(BIENESTOMETRO_APPS_SCRIPT_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          redirect: 'follow',
+          body: JSON.stringify({
+            nombre,
+            email,
+            puntaje,
+            arquetipo,
+            sheet: 'Bienestometro',
+          }),
+        });
 
-      res.json({
-        reply: parsed.reply,
-        showWhatsappButton: true,
-        whatsappButtonLabel: parsed.whatsappButtonLabel || 'Abrir WhatsApp',
-        whatsappSummary:
-          parsed.whatsappSummary?.trim() ||
-          `¡Hola Kichi BAZAR! Te escribo desde la tienda por: ${message.trim()}`,
-        showOriflameButton: Boolean(parsed.showOriflameButton),
-      });
-    } catch (error) {
-      console.error('Error en KichiBot:', error);
-      res.status(500).json({
-        error:
-          'Hubo un inconveniente momentáneo con KichiBot. También puedes escribirnos directo por WhatsApp.',
-      });
+        if (!scriptRes.ok) {
+          res.status(502).json({
+            error:
+              'No pudimos registrar tu respuesta en Google Sheets en este momento. Intenta nuevamente.',
+          });
+          return;
+        }
+        forwarded = true;
+      } catch (error) {
+        console.error('[Bienestometro] Error enviando a Google Apps Script:', error);
+        res.status(502).json({
+          error:
+            'Hubo un problema al conectar con el servicio de envío de correo. Intenta nuevamente.',
+        });
+        return;
+      }
+    } else {
+      console.warn(
+        '[Bienestometro] BIENESTOMETRO_APPS_SCRIPT_URL no configurada; la respuesta quedó validada sin envío externo hasta configurar el Web App de Google Apps Script.'
+      );
     }
+
+    sessionSubmittedEmails.add(email);
+    // Nunca devolver puntaje ni arquetipo en la respuesta al cliente
+    res.json({ ok: true, alreadySubmitted: false, forwarded });
   });
 
   if (process.env.NODE_ENV !== 'production') {
