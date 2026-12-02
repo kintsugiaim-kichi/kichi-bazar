@@ -16,7 +16,7 @@ import { OriflameSection } from './components/OriflameSection';
 import { HowToBuy } from './components/HowToBuy';
 import { Footer } from './components/Footer';
 import { ProductDetailModal } from './components/ProductDetailModal';
-import { KichiBot } from './components/KichiBot';
+import { BienestometroModal } from './components/BienestometroModal';
 import {
   CATEGORIES,
   DEFAULT_PACKAGING,
@@ -30,6 +30,7 @@ import {
   StoreCategoryId,
   fetchGoogleSheetsCatalog,
 } from './utils/googleSheetsCatalog';
+import { initBotpressFloatingAvatar } from './utils/botpress';
 
 const STORE_CATEGORIES = CATEGORIES.filter(
   (cat): cat is (typeof CATEGORIES)[number] & { id: StoreCategoryId } =>
@@ -42,6 +43,20 @@ const DEFAULT_SHOWCASE_CARDS: ShowcaseCardItem[] = STORE_CATEGORIES.map((cat) =>
   categoryId: cat.id,
   imageUrl: null,
 }));
+
+const NOVAGE_WELLOSOPHY_CARD: ProductItem = {
+  id: 'belleza-sistemas-novage-wellosophy',
+  name: 'Sistemas Novage+ y Wellosophy',
+  category: 'belleza',
+  categoryLabel: 'Belleza',
+  description:
+    'Rutinas completas de cuidado facial y bienestar integral desde adentro',
+  priceClp: 0,
+  motif: 'beauty',
+  imageUrl: null,
+  detailNote: 'Rutinas completas Oriflame · Compra online',
+  isOriflameLink: true,
+};
 
 export default function App() {
   const [selectedCategory, setSelectedCategory] =
@@ -59,6 +74,11 @@ export default function App() {
     Boolean(STORE_LINKS.googleSheetsCsvUrl)
   );
   const [catalogError, setCatalogError] = useState<string | null>(null);
+  const [isBienestometroOpen, setIsBienestometroOpen] = useState<boolean>(false);
+
+  useEffect(() => {
+    return initBotpressFloatingAvatar();
+  }, []);
 
   useEffect(() => {
     const csvUrl = STORE_LINKS.googleSheetsCsvUrl.trim();
@@ -107,7 +127,17 @@ export default function App() {
 
   const categoryProducts = useMemo(() => {
     if (!selectedCategory) return [];
-    return catalogProducts.filter((item) => item.category === selectedCategory);
+    const filtered = catalogProducts.filter((item) => item.category === selectedCategory);
+    if (selectedCategory === 'belleza') {
+      const hasNovageCard = filtered.some((item) => {
+        const n = item.name.toLowerCase();
+        return n.includes('novage') || n.includes('wellosophy');
+      });
+      if (filtered.length > 0 && filtered.length < 6 && !hasNovageCard) {
+        return [...filtered, NOVAGE_WELLOSOPHY_CARD];
+      }
+    }
+    return filtered;
   }, [catalogProducts, selectedCategory]);
 
   const handleSelectCategory = (category: StoreCategoryId) => {
@@ -268,6 +298,12 @@ export default function App() {
                 </div>
               )}
 
+              {selectedCategory === 'belleza' && (
+                <OriflameSection
+                  onOpenBienestometro={() => setIsBienestometroOpen(true)}
+                />
+              )}
+
               {isLoadingCatalog ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8">
                   {[0, 1, 2].map((skeleton) => (
@@ -299,12 +335,19 @@ export default function App() {
                   </a>
                 </div>
               ) : categoryProducts.length > 0 ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8">
+                <div
+                  className={
+                    selectedCategory === 'belleza'
+                      ? 'grid grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-6 lg:gap-8'
+                      : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8'
+                  }
+                >
                   {categoryProducts.map((product) => (
                     <ProductCard
                       key={product.id}
                       product={product}
                       onSelectProduct={setSelectedProduct}
+                      compactMobile={selectedCategory === 'belleza'}
                     />
                   ))}
                 </div>
@@ -326,8 +369,6 @@ export default function App() {
                 </div>
               )}
             </section>
-
-            {selectedCategory === 'belleza' && <OriflameSection />}
           </>
         )}
       </main>
@@ -339,7 +380,10 @@ export default function App() {
         onClose={() => setSelectedProduct(null)}
       />
 
-      <KichiBot products={catalogProducts} />
+      <BienestometroModal
+        isOpen={isBienestometroOpen}
+        onClose={() => setIsBienestometroOpen(false)}
+      />
     </div>
   );
 }
