@@ -256,7 +256,7 @@ export const BienestometroModal: React.FC<BienestometroModalProps> = ({
       const archetype = computeInternalArchetype(totalScore);
 
       // 3. Enviar a Google Apps Script con mode: 'no-cors' y Content-Type text/plain;charset=utf-8
-      await fetch(STORE_LINKS.bienestometroAppsScriptUrl, {
+      const response = await fetch(STORE_LINKS.bienestometroAppsScriptUrl, {
         method: 'POST',
         mode: 'no-cors',
         headers: {
@@ -269,6 +269,22 @@ export const BienestometroModal: React.FC<BienestometroModalProps> = ({
           arquetipo: archetype,
         }),
       });
+
+      if (response.type !== 'opaque') {
+        const rawText = await response.text();
+        if (rawText) {
+          try {
+            const parsedResponse = JSON.parse(rawText) as { status?: string };
+            if (parsedResponse.status === 'already_sent') {
+              persistSubmittedEmail(normalizedEmail);
+              setPhase('already_submitted');
+              return;
+            }
+          } catch {
+            // Ignorar si la respuesta no es JSON
+          }
+        }
+      }
 
       // 4. Guardar email en localStorage y mostrar confirmación de inmediato
       persistSubmittedEmail(normalizedEmail);
@@ -613,21 +629,24 @@ export const BienestometroModal: React.FC<BienestometroModalProps> = ({
           {/* ================= PASO 4B: CORREO YA UTILIZADO ================= */}
           {phase === 'already_submitted' && (
             <div className="text-center py-2">
-              <div className="w-12 h-12 rounded-full bg-[#FBF2D8] border border-[#DFC68B] flex items-center justify-center mx-auto mb-5">
-                <Mail className="w-6 h-6 text-[#8F6827]" aria-hidden="true" />
+              <div className="rounded-2xl border border-[#DFC68B] bg-gradient-to-br from-[#FFFDFB] via-[#FDF2EE] to-[#FBE8E2] px-5 py-6 sm:px-7 sm:py-7 shadow-[0_12px_30px_-18px_rgba(181,101,96,0.35)] mb-6">
+                <div className="w-12 h-12 rounded-full bg-[#FBF2D8] border border-[#DFC68B] flex items-center justify-center mx-auto mb-4">
+                  <Mail className="w-6 h-6 text-[#8F6827]" aria-hidden="true" />
+                </div>
+
+                <h2
+                  id="bienestometro-modal-title"
+                  className="font-serif text-xl sm:text-2xl font-semibold text-[#3B2A28] leading-snug mb-3 [text-wrap:balance]"
+                >
+                  🌸 Ya enviamos tu diagnóstico y tu regalo imprimible a este correo
+                </h2>
+
+                <p className="text-sm sm:text-base text-[#57413D] leading-relaxed max-w-md mx-auto">
+                  Para cuidar la magia de este espacio, realizamos un diagnóstico por correo.
+                  Revisa tu bandeja de entrada (o la carpeta de promociones/spam), donde ya te
+                  espera tu resultado con mucho cariño.
+                </p>
               </div>
-
-              <h2
-                id="bienestometro-modal-title"
-                className="font-serif text-2xl font-semibold text-[#3B2A28] mb-3"
-              >
-                Tu resultado ya te espera en tu correo
-              </h2>
-
-              <p className="text-sm sm:text-base text-[#57413D] leading-relaxed max-w-md mx-auto mb-6">
-                Tu test ya fue enviado a este correo. Revisa tu bandeja de entrada (o carpeta
-                de spam) donde te espera tu resultado y tu regalo de Kichi.
-              </p>
 
               <div className="kintsugi-divider max-w-xs mx-auto mb-6" aria-hidden="true" />
 
