@@ -573,7 +573,7 @@ export const BienestometroModal: React.FC<BienestometroModalProps> = ({
                   >
                     <Sparkles className="w-4 h-4 shrink-0" aria-hidden="true" />
                     <span>
-                      {isSubmitting ? 'Enviando...' : 'Enviar mi resultado y regalo'}
+                      {isSubmitting ? 'Enviando...' : 'Recibir mi resultado y regalo'}
                     </span>
                   </button>
                 </div>
