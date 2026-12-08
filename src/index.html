@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="es" class="scroll-smooth">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Kichi Bazar | Regalos Personalizados, Papelería, Joyas y Bienestar en Iquique</title>
+    <meta
+      name="description"
+      content="Crea, cuida y construye. Descubre creaciones gráficas, papelería creativa, joyas, manualidades y belleza holística en Iquique, Chile. Conoce nuestro Bienestómetro y tienda online."
+    />
+    <meta
+      name="keywords"
+      content="regalos personalizados Iquique, papelería creativa Iquique, belleza holística Chile, Oriflame Iquique, joyas y manualidades Iquique, Kichi Bazar"
+    />
+    <meta
+      property="og:title"
+      content="Kichi Bazar | Regalos Personalizados, Papelería, Joyas y Bienestar en Iquique"
+    />
+    <meta
+      property="og:description"
+      content="Crea, cuida y construye. Descubre creaciones gráficas, papelería creativa, joyas, manualidades y belleza holística en Iquique, Chile. Conoce nuestro Bienestómetro y tienda online."
+    />
+    <meta property="og:url" content="https://www.kichi.cl" />
+    <meta property="og:locale" content="es_CL" />
+    <meta property="og:site_name" content="Kichi Bazar" />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta
+      name="twitter:title"
+      content="Kichi Bazar | Regalos Personalizados, Papelería, Joyas y Bienestar en Iquique"
+    />
+    <meta
+      name="twitter:description"
+      content="Crea, cuida y construye. Descubre creaciones gráficas, papelería creativa, joyas, manualidades y belleza holística en Iquique, Chile. Conoce nuestro Bienestómetro y tienda online."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="https://vdk-viber-runtime-prod.bot.botpress.host/edge/webchat.css" />
+  </head>
+  <body class="bg-[#FDF9F6] text-[#3B2A28] antialiased selection:bg-[#F3D5CE] selection:text-[#3B2A28]">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+    <script src="https://vdk-viber-runtime-prod.bot.botpress.host/edge/webchat.js"></script>
+    <script>
+      window.__kichiVdkWebchatPromise = fetch("https://vdk-viber-runtime-prod.bot.botpress.host/edge/bots/2dbefaa2-4f81-43e6-acca-798ba481f3a8/config")
+        .then((res) => res.json())
+        .then(({ webchat }) =>
+          VdkEdgeWebchat.mount({
+            ...webchat,
+            position: "left",
+            closeButton: "always",
+            mode: "bubble",
+            baseUrl: "https://vdk-viber-runtime-prod.bot.botpress.host",
+            botId: "2dbefaa2-4f81-43e6-acca-798ba481f3a8",
+          })
+        )
+        .then((instance) => {
+          window.__kichiVdkWebchat = instance;
+          return instance;
+        });
+    </script>
+  </body>
+</html>
