@@ -30,7 +30,6 @@ import {
   StoreCategoryId,
   fetchGoogleSheetsCatalog,
 } from './utils/googleSheetsCatalog';
-import { BotpressLauncher } from './components/BotpressLauncher';
 
 const STORE_CATEGORIES = CATEGORIES.filter(
   (cat): cat is (typeof CATEGORIES)[number] & { id: StoreCategoryId } =>
@@ -380,8 +379,6 @@ export default function App() {
         isOpen={isBienestometroOpen}
         onClose={() => setIsBienestometroOpen(false)}
       />
-
-      <BotpressLauncher />
     </div>
   );
 }

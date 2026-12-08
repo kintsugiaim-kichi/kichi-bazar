@@ -105,12 +105,65 @@
   }
 }
 
-/* Hide default Botpress floating launcher so only our circular hummingbird button is visible */
-.bpFabWrapper,
-.bpFab,
-#bp-web-widget-container .bp-widget-fab,
-button[id^="bp-fab"] {
+/* Keep official Botpress (VdkEdgeWebchat) launcher & opened chat aligned to bottom-left */
+.vdk-edge.vdk-edge-mode-bubble,
+.vdk-edge.vdk-edge-mode-bubble.vdk-edge-left {
+  left: 20px !important;
+  right: auto !important;
+  bottom: 20px !important;
+  align-items: flex-start !important;
+}
+
+.vdk-edge.vdk-edge-mode-bubble .vdk-edge-launcher {
+  background: #fdf5f2 !important;
+  border: 2.5px solid #d99b8e !important;
+  box-shadow:
+    0 12px 28px -6px rgba(181, 101, 96, 0.45),
+    0 0 0 1px rgba(235, 210, 164, 0.75) !important;
+  overflow: hidden !important;
+}
+
+.vdk-edge.vdk-edge-mode-bubble .vdk-edge-launcher-icon,
+.vdk-edge.vdk-edge-mode-bubble .vdk-edge-launcher-image {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  object-position: center !important;
+  border-radius: 50% !important;
+}
+
+.vdk-edge.vdk-edge-mode-bubble .vdk-edge-panel {
+  transform-origin: bottom left !important;
+}
+
+/* Keep the header close button visible on desktop as well */
+.vdk-edge.vdk-edge-mode-bubble .vdk-edge-close {
+  display: flex !important;
+}
+
+@media (max-width: 480px) {
+  .vdk-edge.vdk-edge-mode-bubble.vdk-edge-open {
+    left: 12px !important;
+    right: auto !important;
+    bottom: 16px !important;
+  }
+
+  .vdk-edge.vdk-edge-mode-bubble.vdk-edge-open .vdk-edge-panel {
+    width: min(380px, calc(100vw - 24px)) !important;
+    max-width: calc(100vw - 24px) !important;
+    height: min(600px, calc(100dvh - 32px)) !important;
+    max-height: calc(100dvh - 32px) !important;
+    border-radius: 16px !important;
+  }
+}
+
+/* Hide any Netlify floating badge */
+a[href*="netlify.com"],
+[id*="netlify"],
+[class*="netlify"] {
+  position: fixed !important;
   display: none !important;
   visibility: hidden !important;
+  opacity: 0 !important;
   pointer-events: none !important;
 }
