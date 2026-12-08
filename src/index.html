@@ -51,6 +51,9 @@
         .then(({ webchat }) =>
           VdkEdgeWebchat.mount({
             ...webchat,
+            fabImage:
+              webchat.fabImage ||
+              "https://files.bpcontent.cloud/2026/12/07/23/20261207235637-ETK6DBB8.jpg",
             position: "left",
             closeButton: "always",
             mode: "bubble",
